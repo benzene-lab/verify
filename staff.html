@@ -30,6 +30,7 @@
 <div><label for="f_sid">Sample ID</label><input id="f_sid" placeholder="BALRD0028"></div>
 <div><label for="f_claim">Label claim</label><input id="f_claim" placeholder="10 mg / vial"></div>
 <div><label for="f_date">COA date</label><input id="f_date" type="date" required></div>
+<div><label for="f_pdf">COA PDF (to show on the portal)</label><input id="f_pdf" type="file" accept="application/pdf"></div>
 <div><label for="f_given">Existing code (optional)</label><input id="f_given" placeholder="Blank = new code" style="text-transform:uppercase"></div>
 </div>
 <label style="margin-top:14px">Tests: test, method, result, unit</label>
@@ -51,7 +52,7 @@
 <h2 style="margin-top:0">Save changes</h2>
 <p class="msg" id="pending" style="margin-top:0">No changes yet.</p>
 <div class="row"><button type="button" id="dlrec" disabled>Download records.json</button></div>
-<p class="hint">Then on GitHub: open the <b>benzene-coa-verify</b> repo → <b>Add file</b> → <b>Upload files</b> → drop records.json → <b>Commit changes</b>. The portal updates in about a minute.</p>
+<p class="hint">Then on GitHub: open the <b>benzene-coa-verify</b> repo → <b>Add file</b> → <b>Upload files</b> → drop records.json (and the locked PDF file, if you made one) → <b>Commit changes</b>. The portal updates in about a minute.</p>
 </div>
 <p class="msg" id="smsg" role="status"></p>
 </main>
@@ -60,7 +61,7 @@
 <script src="core.js"></script>
 <script>
 {
-let records = [], changes = 0;
+let records = [], changes = 0; const lockedFiles = {};
 const say = t => { $("smsg").textContent = t; };
 const pend = () => { $("pending").textContent = changes ? `${changes} change(s) ready. Download records.json and upload it to GitHub.` : "No changes yet."; $("dlrec").disabled = !changes; };
 loadRecords().then(r => { records = r; $("count").textContent = `${records.length} COA(s) currently in the portal.`; }).catch(() => { $("count").textContent = "Could not load records.json. Open this page from the portal website."; });
@@ -97,15 +98,17 @@ $("add").addEventListener("submit", async e => {
   const rec = { client: $("f_client").value.trim(), coa: $("f_coa").value.trim(), sample: $("f_sample").value.trim(), lot: $("f_lot").value.trim(), sid: $("f_sid").value.trim(), claim: $("f_claim").value.trim(),
     date: `${d}-${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+m - 1]}-${y}`, status: "valid",
     tests: [...$("tests").children].map(r => { const v = [...r.querySelectorAll("input")].map(i => i.value.trim()); return { test: v[0], method: v[1], result: v[2], unit: v[3] }; }).filter(x => x.test && x.result) };
+  const f = $("f_pdf").files[0]; let locked = null;
+  if (f) { locked = await lockPdf(n, new Uint8Array(await f.arrayBuffer())); rec.pdf = locked.name; lockedFiles[locked.name] = locked.blob; }
   records.push(await seal(n, rec)); changes++; pend();
   const url = codeLink(n);
   $("issued").insertAdjacentHTML("afterbegin", `<div class="issued"><div class="qr">${qrSvg(url)}</div><div style="flex:1 1 240px">
     <label>${esc(rec.coa)} · verification code</label><div class="big">${esc(fmt(n))}</div>
     <label style="margin-top:8px">QR link</label><div style="font-size:13px;overflow-wrap:anywhere">${esc(url)}</div>
-    <div class="row"><button type="button" class="ghost" data-png="${n}">Download QR (PNG)</button></div></div></div>`);
+    <div class="row"><button type="button" class="ghost" data-png="${n}">Download QR (PNG)</button>${locked ? `<button type="button" class="ghost" data-bin="${locked.name}">Download locked PDF</button>` : ""}</div></div></div>`);
   say(`Code ${fmt(n)} created for ${rec.coa}. Put the code and QR on the COA, then save changes below.`);
 });
-$("issued").addEventListener("click", e => { const n = e.target.dataset && e.target.dataset.png; if (n) qrPng(n); });
+$("issued").addEventListener("click", e => { const d = e.target.dataset || {}; if (d.png) qrPng(d.png); if (d.bin) save(lockedFiles[d.bin], d.bin); });
 
 $("wd").addEventListener("submit", async e => {
   e.preventDefault();

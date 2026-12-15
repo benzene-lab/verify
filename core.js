@@ -28,7 +28,22 @@ async function unseal(records, n) {
   const r = records.find(x => x.id === id);
   if (!r) return null;
   const pt = await crypto.subtle.decrypt({name: "AES-GCM", iv: unb64(r.iv)}, key, unb64(r.ct));
-  return { id, rec: JSON.parse(TD.decode(pt)) };
+  return { id, key, rec: JSON.parse(TD.decode(pt)) };
+}
+/* Original COA PDF, stored locked: 12-byte iv then the encrypted file. Only the code opens it. */
+async function openPdf(key, file) {
+  const r = await fetch(file + "?t=" + Date.now(), {cache: "no-store"});
+  if (!r.ok) throw new Error("pdf " + r.status);
+  const buf = new Uint8Array(await r.arrayBuffer());
+  const pt = await crypto.subtle.decrypt({name: "AES-GCM", iv: buf.slice(0, 12)}, key, buf.slice(12));
+  return new Blob([pt], {type: "application/pdf"});
+}
+async function lockPdf(n, bytes) {
+  const { id, key } = await derive(n);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv}, key, bytes));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+  return { name: "c-" + id + ".bin", blob: new Blob([out], {type: "application/octet-stream"}) };
 }
 async function loadRecords() {
   const r = await fetch("records.json?t=" + Date.now(), {cache: "no-store"});

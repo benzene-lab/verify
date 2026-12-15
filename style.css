@@ -46,3 +46,7 @@ footer .wrap{padding-block:18px}
 .msg{font-size:14px;margin-top:10px}
 .box{border:1.5px dashed var(--line);border-radius:12px;padding:18px;margin-top:22px}
 @media(max-width:600px){h1{font-size:28px}dl{grid-template-columns:minmax(0,1fr)}dt{margin-top:6px}.trow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.trow button{grid-column:span 2}}
+a.btn{display:inline-flex;align-items:center;min-height:44px;padding:10px 20px;border-radius:8px;background:var(--teal);color:#fff;font-weight:700;text-decoration:none}
+a.btn.ghost{background:transparent;color:var(--teal);border:1.5px solid var(--teal)}
+iframe.pdf{width:100%;height:760px;border:1px solid var(--line);border-radius:10px;margin-top:14px;background:#fff}
+@media(max-width:600px){iframe.pdf{display:none}}

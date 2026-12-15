@@ -41,7 +41,7 @@ const BAD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 const bad = (t, s) => { $("result").innerHTML = `<div class="verdict bad">${BAD}<div><b>${t}</b><span>${s}</span></div></div>`; };
 let records = null;
 
-function show(n, rec) {
+function show(n, rec, key) {
   const w = rec.status === "revoked";
   const tests = (rec.tests || []).map(t => `<tr><td>${esc(t.test)}</td><td>${esc(t.method)}</td><td class="r">${esc(t.result)}</td><td>${esc(t.unit)}</td></tr>`).join("");
   const row = (k, v) => v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : "";
@@ -51,7 +51,21 @@ function show(n, rec) {
   <h2>Certificate details</h2>
   <dl>${row("Verification code", fmt(n))}${row("COA number", rec.coa)}${row("Client", rec.client)}${row("Sample name", rec.sample)}${row("Lot No.", rec.lot)}${row("Sample ID", rec.sid)}${row("Label claim", rec.claim)}${row("COA date", rec.date)}</dl>
   ${tests ? `<h2>Results</h2><div style="overflow-x:auto"><table><thead><tr><th>Test</th><th>Method</th><th>Result</th><th>Unit</th></tr></thead><tbody>${tests}</tbody></table></div>` : ""}
+  <div id="pdfbox"></div>
   <p class="note">For research and development use only. Not for human or veterinary use. Questions: info@benzenelab.com</p>`;
+  if (rec.pdf && !w) loadPdf(key, rec);
+}
+async function loadPdf(key, rec) {
+  const box = $("pdfbox");
+  box.innerHTML = '<h2>Original certificate</h2><p class="note" style="margin-top:0">Loading the certificate…</p>';
+  try {
+    const blob = await openPdf(key, rec.pdf);
+    const url = URL.createObjectURL(blob);
+    const name = (rec.coa || "certificate").replace(/[^A-Za-z0-9._-]+/g, "_") + ".pdf";
+    box.innerHTML = `<h2>Original certificate</h2>
+      <div class="row" style="margin-top:4px"><a class="btn" href="${url}" target="_blank" rel="noopener">Open certificate (PDF)</a><a class="btn ghost" href="${url}" download="${esc(name)}">Download PDF</a></div>
+      <iframe class="pdf" src="${url}" title="Original certificate"></iframe>`;
+  } catch (e) { box.innerHTML = '<h2>Original certificate</h2><p class="note" style="margin-top:0">The PDF could not be loaded right now. The details above are verified.</p>'; }
 }
 
 async function verify(raw) {
@@ -62,7 +76,7 @@ async function verify(raw) {
   try {
     if (!records) records = await loadRecords();
     const hit = await unseal(records, n);
-    hit ? show(n, hit.rec) : bad("No certificate found", `No COA matches code ${esc(fmt(n))}. Check the code and try again. If it still fails, the certificate may not be genuine: contact info@benzenelab.com.`);
+    hit ? show(n, hit.rec, hit.key) : bad("No certificate found", `No COA matches code ${esc(fmt(n))}. Check the code and try again. If it still fails, the certificate may not be genuine: contact info@benzenelab.com.`);
   } catch (e) { bad("Could not check right now", "Please check your connection and try again."); }
   $("go").disabled = false; $("go").textContent = "Verify";
 }
