@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Benzene COA Verification</title>
+<meta name="description" content="Verify a Certificate of Analysis issued by Benzene Analytical Laboratory Inc.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap">
+<img src="logo.png" alt="Benzene Analytical Laboratory">
+<div class="rnd">STRICTLY FOR R&amp;D USE ONLY<br><small>NOT FOR HUMAN OR VETERINARY USE</small></div>
+</div></header>
+
+<main class="wrap">
+<h1>Certificate verification</h1>
+<p class="lead">Check that a Certificate of Analysis (COA) was issued by Benzene Analytical Laboratory Inc. Scan the QR code on the certificate, or type its verification code below.</p>
+<form class="find" id="find">
+<div style="flex:1 1 220px">
+<label for="code">Verification code</label>
+<input id="code" autocomplete="off" spellcheck="false" maxlength="12" placeholder="XXXX-XXXX">
+</div>
+<div style="align-self:flex-end"><button id="go" type="submit">Verify</button></div>
+</form>
+<p class="hint">The 8-character code is printed under the QR code on the certificate.</p>
+<div id="result" aria-live="polite"></div>
+</main>
+
+<footer><div class="wrap">Benzene Analytical Laboratory Inc. · Unit 31-32, 850 Tapscott Rd, Scarborough, ON M1X 1N4, Canada · info@benzenelab.com · 438-820-1005 · <a href="https://www.benzenelab.com/" style="color:inherit">benzenelab.com</a><br>A certificate whose details differ from what this page shows is not valid. Results apply only to the sample tested.</div></footer>
+
+<script src="core.js"></script>
+<script>
+{
+const OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>';
+const BAD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 8l8 8M16 8l-8 8"/></svg>';
+const bad = (t, s) => { $("result").innerHTML = `<div class="verdict bad">${BAD}<div><b>${t}</b><span>${s}</span></div></div>`; };
+let records = null;
+
+function show(n, rec) {
+  const w = rec.status === "revoked";
+  const tests = (rec.tests || []).map(t => `<tr><td>${esc(t.test)}</td><td>${esc(t.method)}</td><td class="r">${esc(t.result)}</td><td>${esc(t.unit)}</td></tr>`).join("");
+  const row = (k, v) => v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : "";
+  $("result").innerHTML = `
+  <div class="verdict ${w ? "bad" : "ok"}">${w ? BAD : OK}<div><b>${w ? "Certificate withdrawn" : "Verified: genuine certificate"}</b>
+  <span>${w ? "Benzene Analytical Laboratory has withdrawn this certificate. It is no longer valid." + (rec.replacedBy ? " Replaced by " + esc(rec.replacedBy) + "." : "") : "Issued by Benzene Analytical Laboratory Inc. Check that your copy matches the details below."}</span></div></div>
+  <h2>Certificate details</h2>
+  <dl>${row("Verification code", fmt(n))}${row("COA number", rec.coa)}${row("Client", rec.client)}${row("Sample name", rec.sample)}${row("Lot No.", rec.lot)}${row("Sample ID", rec.sid)}${row("Label claim", rec.claim)}${row("COA date", rec.date)}</dl>
+  ${tests ? `<h2>Results</h2><div style="overflow-x:auto"><table><thead><tr><th>Test</th><th>Method</th><th>Result</th><th>Unit</th></tr></thead><tbody>${tests}</tbody></table></div>` : ""}
+  <p class="note">For research and development use only. Not for human or veterinary use. Questions: info@benzenelab.com</p>`;
+}
+
+async function verify(raw) {
+  const n = norm(raw);
+  if (n.length !== 8) return bad("Check the code", "A verification code has 8 letters and numbers, like K7RM-29DX.");
+  if (!window.crypto || !crypto.subtle) return bad("Browser not supported", "Please open this page in an up-to-date browser such as Chrome or Safari.");
+  $("go").disabled = true; $("go").textContent = "Checking…";
+  try {
+    if (!records) records = await loadRecords();
+    const hit = await unseal(records, n);
+    hit ? show(n, hit.rec) : bad("No certificate found", `No COA matches code ${esc(fmt(n))}. Check the code and try again. If it still fails, the certificate may not be genuine: contact info@benzenelab.com.`);
+  } catch (e) { bad("Could not check right now", "Please check your connection and try again."); }
+  $("go").disabled = false; $("go").textContent = "Verify";
+}
+
+$("find").addEventListener("submit", e => { e.preventDefault(); verify($("code").value); });
+$("code").addEventListener("input", e => { const n = norm(e.target.value).slice(0, 8); e.target.value = n.length > 4 ? fmt(n) : n; });
+const q = new URLSearchParams(location.search).get("c") || location.hash.slice(1);
+if (norm(q).length === 8) { $("code").value = fmt(norm(q)); verify(q); }
+}
+</script>
+</body>
+</html>

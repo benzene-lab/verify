@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Benzene COA Verification – Staff</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap">
+<img src="logo.png" alt="Benzene Analytical Laboratory">
+<div class="rnd">LAB STAFF ONLY</div>
+</div></header>
+
+<main class="wrap">
+<h1>Add a COA to the portal</h1>
+<p class="lead">Fill in the COA, create its code and QR, then download the updated <b>records.json</b> and upload it to GitHub. Nothing here goes live until that upload.</p>
+<p class="msg" id="count">Loading current records…</p>
+
+<form id="add" class="box">
+<div class="grid2">
+<div><label for="f_client">Client company (as on the COA)</label><input id="f_client" required></div>
+<div><label for="f_coa">COA number</label><input id="f_coa" required placeholder="BAL-COA-RD0028"></div>
+<div><label for="f_sample">Sample name</label><input id="f_sample" required placeholder="Retatrutide"></div>
+<div><label for="f_lot">Lot No.</label><input id="f_lot"></div>
+<div><label for="f_sid">Sample ID</label><input id="f_sid" placeholder="BALRD0028"></div>
+<div><label for="f_claim">Label claim</label><input id="f_claim" placeholder="10 mg / vial"></div>
+<div><label for="f_date">COA date</label><input id="f_date" type="date" required></div>
+<div><label for="f_given">Existing code (optional)</label><input id="f_given" placeholder="Blank = new code" style="text-transform:uppercase"></div>
+</div>
+<label style="margin-top:14px">Tests: test, method, result, unit</label>
+<div id="tests"></div>
+<div class="row"><button type="button" class="ghost" id="addrow">Add test</button><button type="submit">Create code</button></div>
+</form>
+<div id="issued"></div>
+
+<form id="wd" class="box">
+<h2 style="margin-top:0">Withdraw a COA</h2>
+<div class="grid2">
+<div><label for="w_code">Its verification code</label><input id="w_code" required placeholder="XXXX-XXXX" style="text-transform:uppercase"></div>
+<div><label for="w_new">Replaced by (optional)</label><input id="w_new" placeholder="BAL-COA-RD0028-A"></div>
+</div>
+<div class="row"><button type="submit" class="ghost" style="color:var(--bad);border-color:var(--bad)">Withdraw</button></div>
+</form>
+
+<div class="box">
+<h2 style="margin-top:0">Save changes</h2>
+<p class="msg" id="pending" style="margin-top:0">No changes yet.</p>
+<div class="row"><button type="button" id="dlrec" disabled>Download records.json</button></div>
+<p class="hint">Then on GitHub: open the <b>benzene-coa-verify</b> repo → <b>Add file</b> → <b>Upload files</b> → drop records.json → <b>Commit changes</b>. The portal updates in about a minute.</p>
+</div>
+<p class="msg" id="smsg" role="status"></p>
+</main>
+
+<script src="qrcode.js"></script>
+<script src="core.js"></script>
+<script>
+{
+let records = [], changes = 0;
+const say = t => { $("smsg").textContent = t; };
+const pend = () => { $("pending").textContent = changes ? `${changes} change(s) ready. Download records.json and upload it to GitHub.` : "No changes yet."; $("dlrec").disabled = !changes; };
+loadRecords().then(r => { records = r; $("count").textContent = `${records.length} COA(s) currently in the portal.`; }).catch(() => { $("count").textContent = "Could not load records.json. Open this page from the portal website."; });
+
+function addRow(v = ["", "", "", ""]) {
+  const d = document.createElement("div"); d.className = "trow";
+  ["Test", "Method", "Result", "Unit"].forEach((ph, i) => { const inp = document.createElement("input"); inp.placeholder = ph; inp.value = v[i]; inp.setAttribute("aria-label", ph); d.appendChild(inp); });
+  const b = document.createElement("button"); b.type = "button"; b.textContent = "✕"; b.setAttribute("aria-label", "Remove test"); b.onclick = () => d.remove(); d.appendChild(b);
+  $("tests").appendChild(d);
+}
+[["Purity by HPLC (area %)", "In-house HPLC", "", "%"], ["Identity by HPLC (RT match)", "In-house HPLC", "Conforms", "—"], ["Bacterial endotoxins", "USP <85>, gel-clot", "", "EU/mL"]].forEach(addRow);
+$("addrow").onclick = () => addRow();
+const t = new Date(); $("f_date").value = t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0");
+
+function save(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+function qrSvg(text) { const q = qrcode(0, "M"); q.addData(text); q.make(); return q.createSvgTag({cellSize: 5, margin: 0}); }
+async function qrPng(n) {
+  const svg = qrSvg(codeLink(n)).replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ');
+  const img = new Image(); img.src = "data:image/svg+xml;base64," + btoa(svg); await img.decode();
+  const c = document.createElement("canvas"); c.width = c.height = 640; const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, 640, 640); g.imageSmoothingEnabled = false; g.drawImage(img, 20, 20, 600, 600);
+  save(await new Promise(r => c.toBlob(r, "image/png")), "QR_" + fmt(n) + ".png");
+}
+
+$("add").addEventListener("submit", async e => {
+  e.preventDefault();
+  const given = norm($("f_given").value);
+  if (given && given.length !== 8) return say("An existing code must have 8 letters and numbers.");
+  let n = given;
+  if (!n) { const r = crypto.getRandomValues(new Uint8Array(8)); n = [...r].map(x => ALPH[x % 32]).join(""); }
+  const { id } = await derive(n);
+  if (records.some(r => r.id === id)) return say("That code is already in the portal.");
+  const [y, m, d] = $("f_date").value.split("-");
+  const rec = { client: $("f_client").value.trim(), coa: $("f_coa").value.trim(), sample: $("f_sample").value.trim(), lot: $("f_lot").value.trim(), sid: $("f_sid").value.trim(), claim: $("f_claim").value.trim(),
+    date: `${d}-${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+m - 1]}-${y}`, status: "valid",
+    tests: [...$("tests").children].map(r => { const v = [...r.querySelectorAll("input")].map(i => i.value.trim()); return { test: v[0], method: v[1], result: v[2], unit: v[3] }; }).filter(x => x.test && x.result) };
+  records.push(await seal(n, rec)); changes++; pend();
+  const url = codeLink(n);
+  $("issued").insertAdjacentHTML("afterbegin", `<div class="issued"><div class="qr">${qrSvg(url)}</div><div style="flex:1 1 240px">
+    <label>${esc(rec.coa)} · verification code</label><div class="big">${esc(fmt(n))}</div>
+    <label style="margin-top:8px">QR link</label><div style="font-size:13px;overflow-wrap:anywhere">${esc(url)}</div>
+    <div class="row"><button type="button" class="ghost" data-png="${n}">Download QR (PNG)</button></div></div></div>`);
+  say(`Code ${fmt(n)} created for ${rec.coa}. Put the code and QR on the COA, then save changes below.`);
+});
+$("issued").addEventListener("click", e => { const n = e.target.dataset && e.target.dataset.png; if (n) qrPng(n); });
+
+$("wd").addEventListener("submit", async e => {
+  e.preventDefault();
+  const n = norm($("w_code").value);
+  if (n.length !== 8) return say("Enter the 8-character code.");
+  const hit = await unseal(records, n);
+  if (!hit) return say("No COA with that code.");
+  const next = await seal(n, { ...hit.rec, status: "revoked", replacedBy: $("w_new").value.trim() });
+  records = records.map(r => r.id === hit.id ? next : r); changes++; pend();
+  say(`${hit.rec.coa} (${hit.rec.client}) marked as withdrawn. Save changes below.`);
+});
+
+$("dlrec").onclick = () => save(new Blob([JSON.stringify(records, null, 1)], {type: "application/json"}), "records.json");
+}
+</script>
+</body>
+</html>
